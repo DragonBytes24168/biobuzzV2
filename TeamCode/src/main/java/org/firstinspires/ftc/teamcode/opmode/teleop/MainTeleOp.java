@@ -1,0 +1,59 @@
+package org.firstinspires.ftc.teamcode.opmode.teleop;
+
+import com.pedropathing.follower.Follower;
+import com.pedropathing.math.Pose;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+
+import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.Turret;
+
+@TeleOp(name = "Main TeleOp")
+public class MainTeleOp extends OpMode {
+    private Follower follower;
+    private Intake intake;
+    private Turret turret;
+    private boolean autoAim = true;
+    private boolean yLast = false;
+
+    @Override
+    public void init() {
+        follower = Constants.create(hardwareMap);
+        follower.setPose(new Pose(72, 72, 0));
+        intake = new Intake(hardwareMap);
+        turret = new Turret(hardwareMap);
+    }
+
+
+    @Override
+    public void loop() {
+        follower.manual(
+                -gamepad1.left_stick_y,
+                -gamepad1.left_stick_x,
+                -gamepad1.right_stick_x);
+        follower.update();
+
+        intake.setOn(gamepad1.right_bumper);
+
+        if (gamepad1.y && !yLast) autoAim = !autoAim;
+        yLast = gamepad1.y;
+
+        if (autoAim) {
+            turret.aimAt(follower.pose());
+        } else if (gamepad1.dpad_left) {
+            turret.setTargetAngle(turret.getTargetAngle() + 2);
+        } else if (gamepad1.dpad_right) {
+            turret.setTargetAngle(turret.getTargetAngle() - 2);
+        }
+        turret.update();
+
+        Pose p = follower.pose();
+        telemetry.addData("Pose", "x %.1f  y %.1f  h %.1f", p.x(), p.y(), Math.toDegrees(p.heading()));
+        telemetry.addData("Turret", "%.1f -> %.1f", turret.getAngle(), turret.getTargetAngle());
+        telemetry.addData("Auto aim", autoAim);
+        telemetry.addData("On target", turret.atTarget());
+        telemetry.addData("Yellow", intake.isYellow());
+        telemetry.update();
+    }
+}
