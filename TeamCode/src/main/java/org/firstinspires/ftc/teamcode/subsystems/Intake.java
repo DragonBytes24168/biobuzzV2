@@ -21,7 +21,7 @@ public class Intake {
     private final float[] hsv = new float[3];
 
     private final DcMotorEx motor;
-    private final NormalizedColorSensor colorSensor;
+   // private final NormalizedColorSensor colorSensor;
 
     public Intake(HardwareMap hardwareMap) {
         motor = hardwareMap.get(
@@ -29,10 +29,10 @@ public class Intake {
                 "intake"
         );
 
-        colorSensor = hardwareMap.get(NormalizedColorSensor.class, "sensor_color");
+  //      colorSensor = hardwareMap.get(NormalizedColorSensor.class, "sensor_color");
 
         motor.setDirection(
-                DcMotorSimple.Direction.FORWARD
+                DcMotorSimple.Direction.REVERSE
         );
 
         motor.setMode(
@@ -47,7 +47,7 @@ public class Intake {
 
     }
 
-    public boolean isYellow() {
+/**    public boolean isYellow() {
         NormalizedRGBA c = colorSensor.getNormalizedColors();
         Color.colorToHSV(c.toColor(), hsv);
         double hue = hsv[0];
@@ -58,11 +58,11 @@ public class Intake {
                 && sat > RobotConstants.SAT
                 && hue > RobotConstants.HUE_MIN
                 && hue < RobotConstants.HUE_MAX;
-    }
+    } **/
 
     public void setOn(boolean on) {
-        boolean robotFull = isYellow();
-        if (on && !robotFull){
+    //    boolean robotFull = isYellow();
+        if (on /*&& !robotFull*/){
             motor.setPower(INTAKE_POWER);
         }else{
             motor.setPower(0);

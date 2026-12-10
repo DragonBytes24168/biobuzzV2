@@ -28,7 +28,7 @@ public class Turret {
     double targetAngle;
     PIDFController pidf = new PIDFController(kP, kI, kD,0);
     public Turret(HardwareMap hardwareMap){
-        driver = hardwareMap.get(DcMotorEx.class, "turret");
+        driver = hardwareMap.get(DcMotorEx.class, "driver");
         driver.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         driver.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         driver.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
