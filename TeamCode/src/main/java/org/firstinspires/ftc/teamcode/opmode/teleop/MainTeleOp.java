@@ -8,6 +8,8 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Launcher;
+import org.firstinspires.ftc.teamcode.subsystems.ShooterVelocityController;
+import org.firstinspires.ftc.teamcode.constants.ShooterConstants;
 import org.firstinspires.ftc.teamcode.subsystems.Turret;
 
 @TeleOp(name = "Main TeleOp")
@@ -16,6 +18,8 @@ public class MainTeleOp extends OpMode {
     private Intake intake;
     private Turret turret;
     private Launcher launcher;
+    private ShooterVelocityController pidfLauncher;
+    private boolean usePidf;
 
     private boolean autoAim = true;
     private boolean yLast = false;
@@ -26,7 +30,10 @@ public class MainTeleOp extends OpMode {
         //follower.setPose(new Pose(72, 72, 0));
         intake = new Intake(hardwareMap);
         turret = new Turret(hardwareMap);
-        launcher = new Launcher(hardwareMap);
+        // Choose once at init so two controllers never own the same motors.
+        usePidf = ShooterConstants.usePidfInMainTeleOp;
+        if (usePidf) pidfLauncher = new ShooterVelocityController(hardwareMap);
+        else launcher = new Launcher(hardwareMap);
     }
 
 
@@ -39,7 +46,14 @@ public class MainTeleOp extends OpMode {
         follower.update(); **/
 
         intake.setOn(gamepad1.right_bumper);
-        launcher.setLauncher(gamepad1.left_bumper);
+        if (usePidf) {
+            pidfLauncher.setLauncher(gamepad1.left_bumper);
+            pidfLauncher.update();
+            pidfLauncher.addTelemetry(telemetry);
+        } else {
+            launcher.setLauncher(gamepad1.left_bumper);
+        }
+        telemetry.addData("Launcher mode", usePidf ? "Velocity PIDF" : "Original power control");
 
         if (gamepad1.y && !yLast) autoAim = !autoAim;
         yLast = gamepad1.y;
@@ -60,5 +74,15 @@ public class MainTeleOp extends OpMode {
         telemetry.addData("On target", turret.atTarget());
      //   telemetry.addData("Yellow", intake.isYellow());
         telemetry.update();
+    }
+    @Override
+    public void stop() {
+        // Stop the selected launcher even if an intake hardware call fails.
+        try {
+            if (intake != null) intake.stop();
+        } finally {
+            if (pidfLauncher != null) pidfLauncher.stop();
+            if (launcher != null) launcher.stop();
+        }
     }
 }
