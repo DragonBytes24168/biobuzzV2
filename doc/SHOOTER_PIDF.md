@@ -70,3 +70,13 @@ Use your installed Android SDK through ANDROID_HOME or local.properties. The Pyt
 Quick behavior rollback: set `usePidfInMainTeleOp=false`, stop and reinitialize Main TeleOp. This restores the original power-controlled launcher. For complete source rollback, revert the integration commit with `git revert <integration-commit-sha>` and rebuild. Revert creates a new commit without discarding later team history. If integrated using a merge commit, use `git revert -m 1 <merge-commit-sha>` instead. Do not use a hard reset on shared branches.
 
 The pre-integration repository revision is `bc06396fa73fe8262276566ed2cfbc5f44a394e9`. New functionality is isolated on `feature/shared-shaft-pidf` before integration into master. No robot deployment is performed by these build checks.
+
+## Timed shooting scenarios
+
+Run `python3 tests/simulate_shooter.py --output-dir /tmp/biobuzz-shooter-simulation` to produce `scenario-results.txt` and `shooter-trace.csv`. The simulation compiles the actual production ShooterVelocityController with SDK test doubles and injects a virtual clock through a package-private constructor. Normal robot construction still uses System.nanoTime. Neither the runner nor the scenarios changes the hardware defaults in ShooterConstants.
+
+The scenarios cover queued spinup, repeated feed requests over 120 simulated seconds, an unattainable speed, persistent stall after feeding, one stopped encoder, reversed encoder feedback, nonfinite velocity, stop during feeding, target changes during feeding, disabling feeding, a control-loop gap, intermittent readiness, and an unobservable belt-slip case.
+
+Synthetic fixtures use 28 ticks/revolution, a 4000 RPM target, 5000 RPM operating limits, a 250 ms illustrative first-order motor response, 20 ms updates, 150 ms feed pulses, and imposed 30% speed drops. These are test inputs only, not verified encoder specifications, recommended gains/targets, measured recovery, a prediction of throughput, or an emulation of hub PIDF firmware. Fault scenarios intentionally supply other speed patterns. No game rules, scoring, ball flight, drivetrain physics or turret motion are modeled. The existing Main TeleOp compatibility tests use Intake/Turret spies and therefore do not validate those mechanisms.
+
+The belt-slip case intentionally confirms that valid motor-speed feedback can leave READY true despite an unmeasured loss of roller speed. The loop-gap case confirms a watchdog can stop outputs only after execution resumes. On-robot testing must verify these limits, actual feed travel, compression, slip and trajectories.

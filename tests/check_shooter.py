@@ -131,13 +131,18 @@ public class ShooterCheck {
  }
 }'''
 }
-with tempfile.TemporaryDirectory(prefix='shooter-check-') as temp:
- t=Path(temp)
- for name,source in stubs.items():
-  p=t/name; p.parent.mkdir(parents=True,exist_ok=True); p.write_text(source)
- sources=list(t.rglob('*.java'))
- sources += [root/'TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems'/f'{n}.java' for n in ['ShooterVelocityController','Feeder','Launcher']]
- sources.append(root/'TeamCode/src/main/java/org/firstinspires/ftc/teamcode/constants/ShooterConstants.java')
- sources.append(root/'TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmode/teleop/MainTeleOp.java')
- subprocess.run(['javac','-d',str(t/'classes')]+list(map(str,sources)),check=True)
- subprocess.run(['java','-cp',str(t/'classes'),'ShooterCheck'],check=True)
+def run_checks():
+    with tempfile.TemporaryDirectory(prefix='shooter-check-') as temp:
+     t=Path(temp)
+     for name,source in stubs.items():
+      p=t/name; p.parent.mkdir(parents=True,exist_ok=True); p.write_text(source)
+     sources=list(t.rglob('*.java'))
+     sources += [root/'TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems'/f'{n}.java' for n in ['ShooterVelocityController','Feeder','Launcher']]
+     sources.append(root/'TeamCode/src/main/java/org/firstinspires/ftc/teamcode/constants/ShooterConstants.java')
+     sources.append(root/'TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmode/teleop/MainTeleOp.java')
+     subprocess.run(['javac','-d',str(t/'classes')]+list(map(str,sources)),check=True)
+     subprocess.run(['java','-cp',str(t/'classes'),'ShooterCheck'],check=True)
+
+
+if __name__ == "__main__":
+    run_checks()

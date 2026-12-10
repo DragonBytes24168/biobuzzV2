@@ -7,10 +7,12 @@ import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import org.firstinspires.ftc.teamcode.constants.ShooterConstants;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import java.util.function.DoubleSupplier;
 
 /** Two motor hub velocity PIDF loops driving one shared roller shaft. Public targets are roller RPM. */
 public class ShooterVelocityController {
     public enum State { STOPPED, SPINNING_UP, READY, FEEDING, RECOVERING }
+    private final DoubleSupplier clockMs;
     private DcMotorEx motor, secondMotor;
     private VoltageSensor battery;
     private Feeder feeder;
@@ -24,6 +26,12 @@ public class ShooterVelocityController {
     private double recoveryMs = Double.NaN;
 
     public ShooterVelocityController(HardwareMap map) {
+        this(map, () -> System.nanoTime() / 1e6);
+    }
+
+    // Package-private clock injection lets tests exercise real timeout logic without sleeping.
+    ShooterVelocityController(HardwareMap map, DoubleSupplier clockMs) {
+        this.clockMs = clockMs;
         try {
             motor = map.get(DcMotorEx.class, ShooterConstants.motorName);
             motor.setPower(0);
@@ -51,7 +59,7 @@ public class ShooterVelocityController {
         } catch (RuntimeException e) { fail("Initialization: " + e.getMessage()); }
     }
     private static boolean positive(double v) { return Double.isFinite(v) && v > 0; }
-    private static double now() { return System.nanoTime()/1e6; }
+    private double now() { return clockMs.getAsDouble(); }
     public void attachFeeder(Feeder value) { feeder=value; feeder.stop(); }
     public void applyPIDF() {
         if (!fault.isEmpty()) return;
