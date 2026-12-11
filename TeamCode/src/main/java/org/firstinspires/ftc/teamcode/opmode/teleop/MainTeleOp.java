@@ -24,6 +24,7 @@ public class MainTeleOp extends OpMode {
     private boolean autoAim = true;
     private boolean yLast = false;
 
+    /** Initializes intake and turret and selects either the original launcher or PIDF once for this run. */
     @Override
     public void init() {
        // follower = Constants.create(hardwareMap);
@@ -37,6 +38,7 @@ public class MainTeleOp extends OpMode {
     }
 
 
+    /** Handles intake and launcher bumpers and displays status; the existing drive and turret movement blocks remain commented out. */
     @Override
     public void loop() {
      /**   follower.manual(
@@ -75,6 +77,7 @@ public class MainTeleOp extends OpMode {
      //   telemetry.addData("Yellow", intake.isYellow());
         telemetry.update();
     }
+    /** Stops the intake and selected launcher when TeleOp ends, still attempting the launcher if the intake stop fails. */
     @Override
     public void stop() {
         // Stop the selected launcher even if an intake hardware call fails.

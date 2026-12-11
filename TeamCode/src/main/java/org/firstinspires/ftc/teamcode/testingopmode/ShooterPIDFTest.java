@@ -12,6 +12,7 @@ public class ShooterPIDFTest extends OpMode {
     private ShooterVelocityController shooter;
     private boolean a,x,y,up,down;
     private String feederFault = "";
+    /** Initializes the PIDF test and optional feeder, then displays controls and any setup faults. */
     @Override public void init() {
         shooter = new ShooterVelocityController(hardwareMap);
         // Motor-only mode does not even require a configured feeder.
@@ -25,6 +26,7 @@ public class ShooterPIDFTest extends OpMode {
         telemetry.addData("Optional feeder fault", feederFault);
         shooter.addTelemetry(telemetry);
     }
+    /** Reads test buttons and live RPM changes, updates the controller, and reports telemetry; B stops even if other buttons are pressed. */
     @Override public void loop() {
         if (gamepad1.dpad_up && !up) ShooterConstants.targetRollerRPM += 50;
         if (gamepad1.dpad_down && !down) ShooterConstants.targetRollerRPM = Math.max(0,ShooterConstants.targetRollerRPM-50);
@@ -39,5 +41,6 @@ public class ShooterPIDFTest extends OpMode {
         a=gamepad1.a; x=gamepad1.x; y=gamepad1.y;
         up=gamepad1.dpad_up; down=gamepad1.dpad_down;
     }
+    /** Stops the shooter and attached feeder when the test OpMode ends. */
     @Override public void stop() { if (shooter != null) shooter.stop(); }
 }

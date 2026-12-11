@@ -10,6 +10,7 @@ public class Feeder {
 
     private final CRServo continuousServo;
 
+    /** Finds the configured feeder servo, validates its power setting, and initializes it stopped. */
     public Feeder(HardwareMap hardwareMap) {
         power = ShooterConstants.feederPower;
         if (!Double.isFinite(power) || Math.abs(power) > 1) {
@@ -23,12 +24,14 @@ public class Feeder {
         continuousServo.setPower(0);
     }
 
+    /** Runs the feeder at its configured power when true; sets its power to zero when false. */
     public void roll(boolean pressed) {
         continuousServo.setPower(
                 pressed ? power : 0
         );
     }
 
+    /** Sets feeder power to zero to stop feeding balls. */
     public void stop() {
         continuousServo.setPower(0);
     }

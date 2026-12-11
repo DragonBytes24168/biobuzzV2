@@ -25,11 +25,12 @@ public class ShooterVelocityController {
     private double stableSince = Double.NaN, stateSince, recoverySince = Double.NaN;
     private double recoveryMs = Double.NaN;
 
+    /** Creates the shooter using the real clock, validates the hardware settings, and prepares both motors. */
     public ShooterVelocityController(HardwareMap map) {
         this(map, () -> System.nanoTime() / 1e6);
     }
 
-    // Package-private clock injection lets tests exercise real timeout logic without sleeping.
+    /** Creates the same controller with a supplied clock so tests can advance time without waiting. */
     ShooterVelocityController(HardwareMap map, DoubleSupplier clockMs) {
         this.clockMs = clockMs;
         try {
@@ -58,9 +59,13 @@ public class ShooterVelocityController {
             setRollerRPM(ShooterConstants.targetRollerRPM);
         } catch (RuntimeException e) { fail("Initialization: " + e.getMessage()); }
     }
+    /** Returns true only for a finite number greater than zero; rejects NaN and infinity. */
     private static boolean positive(double v) { return Double.isFinite(v) && v > 0; }
+    /** Reads the controller clock in milliseconds for stability checks and timeouts. */
     private double now() { return clockMs.getAsDouble(); }
+    /** Attaches the optional ball feeder and immediately stops it until a shot is allowed. */
     public void attachFeeder(Feeder value) { feeder=value; feeder.stop(); }
+    /** Applies the configured PIDF override or restores each motor's saved gains; cancels feeding and restarts readiness checks. */
     public void applyPIDF() {
         if (!fault.isEmpty()) return;
         try {
@@ -74,6 +79,7 @@ public class ShooterVelocityController {
             if (on) enter(State.SPINNING_UP,now());
         } catch (RuntimeException e) { fail("PIDF: " + e.getMessage()); }
     }
+    /** Validates and applies custom gains to one motor, or restores that motor's saved SDK coefficients. */
     private void apply(DcMotorEx motor, PIDFCoefficients baseline, boolean override,
                        double p, double i, double d, double f) {
         if (override) {
@@ -82,6 +88,7 @@ public class ShooterVelocityController {
             motor.setVelocityPIDFCoefficients(p,i,d,f);
         } else motor.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, baseline);
     }
+    /** Sets the shared roller speed target. Invalid targets latch a fault; changing the target cancels feeding and requires fresh stability. */
     public void setRollerRPM(double rpm) {
         if (!fault.isEmpty()) return;
         if (!validRPM(rpm,maxRollerRPM,maxMotorRPM,ratio)) {
@@ -95,21 +102,24 @@ public class ShooterVelocityController {
         stableSince=Double.NaN; recoverySince=Double.NaN; recoveryMs=Double.NaN;
         if (on) enter(State.SPINNING_UP, now());
     }
+    /** Checks that the requested roller RPM is finite, nonnegative, and within both roller and motor limits. */
     private boolean validRPM(double rpm, double wheelMax, double motorMax, double ratio) {
         return Double.isFinite(rpm) && rpm >= 0 && rpm <= wheelMax && rpm/ratio <= motorMax;
     }
+    /** Starts speed control when enabled with a positive target, or stops the shooter when disabled. */
     public void setLauncher(boolean enabled) {
         if (!enabled) { stop(); return; }
         if (on || !fault.isEmpty()) return;
         if (!positive(targetRPM)) { fail("Set a positive roller RPM target"); return; }
         on=true; stableSince=Double.NaN; enter(State.SPINNING_UP,now());
     }
-    /** Queue at most one feed pulse; repeated requests during a pulse are rejected. */
+    /** Queues one feed pulse if the shooter and feeder allow it; returns false for duplicate requests or unavailable feeding. */
     public boolean requestShot() {
         if (!on || !fault.isEmpty() || feeder == null || !ShooterConstants.feedingEnabled
                 || pendingShot || state == State.FEEDING || state == State.RECOVERING) return false;
         pendingShot=true; return true;
     }
+    /** Commands both motor speeds, checks stable RPM, advances feeding and recovery, and stops the shooter on invalid settings or timeouts. */
     public void update() {
         if (!on || !fault.isEmpty()) return;
         try {
@@ -157,18 +167,24 @@ public class ShooterVelocityController {
             }
         } catch (RuntimeException e) { fail("Shooter hardware: " + e.getMessage()); }
     }
+    /** Requires a positive feed pulse and a longer positive watchdog timeout. */
     private boolean validFeedTiming() {
         return positive(ShooterConstants.feedPulseMs) && positive(ShooterConstants.feedTimeoutMs)
                 && ShooterConstants.feedTimeoutMs > ShooterConstants.feedPulseMs;
     }
+    /** Checks each motor's estimated roller RPM against the target independently so averaging cannot hide a bad reading. */
     private boolean withinTolerance() {
         // Check each encoder separately; averaging could hide one slow/reversed motor.
         return Math.abs(targetRPM-getActualRollerRPM()) <= targetRPM*ShooterConstants.toleranceFraction
                 && Math.abs(targetRPM-getSecondMotorRPM()*ratio) <= targetRPM*ShooterConstants.toleranceFraction;
     }
+    /** Changes the shooter state and records when that state began for timeout checks. */
     private void enter(State next, double t) { state=next; stateSince=t; }
+    /** Latches a fault message and stops the shooter; reinitialize the controller to clear the fault. */
     private void fail(String reason) { fault=reason; stop(); }
+    /** Provides an alternate name for stopping both shooter motors and the feeder. */
     public void stopShooter() { stop(); }
+    /** Cancels pending shots and stops the feeder and both motors, attempting every stop even if one hardware call fails. */
     public void stop() {
         on=false; pendingShot=false; stableSince=Double.NaN; recoverySince=Double.NaN;
         state=State.STOPPED;
@@ -179,28 +195,43 @@ public class ShooterVelocityController {
             catch (RuntimeException e) { fault="Motor stop: "+e.getMessage(); }
         }
     }
+    /** Provides an alternate name for checking whether the shooter is ready to feed. */
     public boolean isShooterReady() { return isReady(); }
+    /** Returns true only when enabled, fault-free, in READY state, and both motor speeds are currently within tolerance. */
     public boolean isReady() { return on && fault.isEmpty() && state == State.READY && withinTolerance(); }
+    /** Reports whether shooter control is enabled; this does not mean the roller has reached its target. */
     public boolean isLauncherOn() { return on; }
+    /** Returns the current stage: stopped, spinning up, ready, feeding, or recovering. */
     public State getState() { return state; }
+    /** Returns the latched fault description, or an empty string when no fault has been recorded. */
     public String getFault() { return fault; }
+    /** Reads the second motor encoder speed in ticks per second, or NaN if that motor is unavailable. */
     public double getSecondMotorVelocity() { return secondMotor == null ? Double.NaN : secondMotor.getVelocity(); }
+    /** Converts the second motor encoder speed to motor RPM using the configured encoder counts. */
     public double getSecondMotorRPM() { return getSecondMotorVelocity()*60/ticks; }
+    /** Converts the first motor encoder speed to motor RPM using the configured encoder counts. */
     public double getActualMotorRPM() { return getMotorVelocity()*60/ticks; }
-    /** Estimated roller speed; motor encoders cannot measure transmission slip. */
+    /** Estimates roller RPM from the first motor and pulley ratio; motor encoders cannot reveal belt slip. */
     public double getActualRollerRPM() { return getActualMotorRPM()*ratio; }
-    /** Nominal rim speed, not ball exit speed. Compression/slip are not measured here. */
+    /** Converts roller RPM and nominal wheel diameter to rim speed in meters per second; this is not measured ball exit speed. */
     public static double rollerSurfaceSpeedMps(double rollerRPM) {
         double diameterMm = ShooterConstants.rollerDiameterMm;
         if (!positive(diameterMm) || !Double.isFinite(rollerRPM)) return Double.NaN;
         return Math.PI * (diameterMm / 1000.0) * rollerRPM / 60.0;
     }
+    /** Returns the requested roller RPM, which is retained when the shooter is stopped. */
     public double getTargetRollerRPM() { return targetRPM; }
+    /** Returns milliseconds from an observed speed drop to stable readiness, or NaN when no recovery measurement is available. */
     public double getRecoveryMs() { return recoveryMs; }
+    /** Converts the roller target to motor encoder ticks per second; returns zero while shooter control is disabled. */
     public double getTargetVelocity() { return on ? targetRPM/ratio*ticks/60 : 0; }
+    /** Reads the first motor encoder speed in ticks per second, or NaN if that motor is unavailable. */
     public double getMotorVelocity() { return motor == null ? Double.NaN : motor.getVelocity(); }
+    /** Returns target minus measured first-motor speed in ticks per second; positive means below the commanded speed. */
     public double getVelocityError() { return getTargetVelocity()-getMotorVelocity(); }
+    /** Reads battery voltage from the available sensor, or returns NaN if no sensor was found. */
     public double getBatteryVoltage() { return battery == null ? Double.NaN : battery.getVoltage(); }
+    /** Adds shooter state, faults, both encoder speeds, errors, recovery time, battery voltage, and gains to telemetry. */
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Shooter state / ready", "%s / %s",state,isReady());
         telemetry.addData("Shooter fault (re-init to clear)",fault);
