@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.testingopmode;
 
+import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.subsystems.Feeder;
@@ -14,6 +16,7 @@ public class ShooterPIDFTest extends OpMode {
     private String feederFault = "";
     /** Initializes the PIDF test and optional feeder, then displays controls and any setup faults. */
     @Override public void init() {
+        telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
         shooter = new ShooterVelocityController(hardwareMap);
         // Motor-only mode does not even require a configured feeder.
         if (ShooterConstants.feedingEnabled) {
@@ -40,6 +43,10 @@ public class ShooterPIDFTest extends OpMode {
         shooter.addTelemetry(telemetry);
         a=gamepad1.a; x=gamepad1.x; y=gamepad1.y;
         up=gamepad1.dpad_up; down=gamepad1.dpad_down;
+        telemetry.addData("target", shooter.getTargetVelocity());
+        telemetry.addData("actual1", shooter.getMotorVelocity());
+        telemetry.addData("actual2", shooter.getSecondMotorVelocity());
+        telemetry.update();
     }
     /** Stops the shooter and attached feeder when the test OpMode ends. */
     @Override public void stop() { if (shooter != null) shooter.stop(); }

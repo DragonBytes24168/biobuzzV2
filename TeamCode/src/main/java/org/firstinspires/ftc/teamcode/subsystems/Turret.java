@@ -68,7 +68,7 @@ public class Turret {
         if (Math.abs(error) > TurretConstants.TOLERANCE_DEG) { //whether to add the extra push because of friction
             power += TurretConstants.kS * Math.signum(error);
         }
-        driver.setPower(Range.clip(power, -1, 1));
+        driver.setPower(Range.clip(power, -TurretConstants.MAX_POWER, TurretConstants.MAX_POWER));
     }
 
 }

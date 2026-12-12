@@ -24,6 +24,7 @@ public class ShooterVelocityController {
     private String fault = "";
     private double stableSince = Double.NaN, stateSince, recoverySince = Double.NaN;
     private double recoveryMs = Double.NaN;
+    private double lastVoltageUpdate = -1e9, lastAppliedF = Double.NaN;
 
     /** Creates the shooter using the real clock, validates the hardware settings, and prepares both motors. */
     public ShooterVelocityController(HardwareMap map) {
@@ -57,6 +58,7 @@ public class ShooterVelocityController {
             for (VoltageSensor sensor : map.voltageSensor) { battery=sensor; break; }
             applyPIDF();
             setRollerRPM(ShooterConstants.targetRollerRPM);
+
         } catch (RuntimeException e) { fail("Initialization: " + e.getMessage()); }
     }
     /** Returns true only for a finite number greater than zero; rejects NaN and infinity. */
@@ -78,7 +80,9 @@ public class ShooterVelocityController {
             if (feeder != null) feeder.stop();
             if (on) enter(State.SPINNING_UP,now());
         } catch (RuntimeException e) { fail("PIDF: " + e.getMessage()); }
+        lastAppliedF = Double.NaN; lastVoltageUpdate = -1e9;
     }
+
     /** Validates and applies custom gains to one motor, or restores that motor's saved SDK coefficients. */
     private void apply(DcMotorEx motor, PIDFCoefficients baseline, boolean override,
                        double p, double i, double d, double f) {
@@ -87,6 +91,20 @@ public class ShooterVelocityController {
                 if (!Double.isFinite(v) || v < 0) throw new IllegalArgumentException("Invalid PIDF");
             motor.setVelocityPIDFCoefficients(p,i,d,f);
         } else motor.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, baseline);
+    }
+
+    /** Rescales F for the current battery voltage so kF tuned at 12V holds as the battery drains. */
+    private void compensateVoltage(double t) {
+        if (!ShooterConstants.overridePIDF || battery == null) return;
+        if (t - lastVoltageUpdate < 500) return;            // hub writes are slow, so only every 0.5 s
+        lastVoltageUpdate = t;
+        double v = battery.getVoltage();
+        if (!(v > 8)) return;                                // ignore bad or zero readings
+        double f = ShooterConstants.f * (12.0 / v);
+        if (!Double.isNaN(lastAppliedF) && Math.abs(f - lastAppliedF) < 0.02 * ShooterConstants.f) return;
+        lastAppliedF = f;
+        motor.setVelocityPIDFCoefficients(ShooterConstants.p, ShooterConstants.i, ShooterConstants.d, f);
+        secondMotor.setVelocityPIDFCoefficients(ShooterConstants.p, ShooterConstants.i, ShooterConstants.d, f);
     }
     /** Sets the shared roller speed target. Invalid targets latch a fault; changing the target cancels feeding and requires fresh stability. */
     public void setRollerRPM(double rpm) {
@@ -124,6 +142,7 @@ public class ShooterVelocityController {
         if (!on || !fault.isEmpty()) return;
         try {
             double t=now();
+            compensateVoltage(t);
             if (!positive(ShooterConstants.toleranceFraction) || ShooterConstants.toleranceFraction >= 1
                     || !Double.isFinite(ShooterConstants.stabilizationMs) || ShooterConstants.stabilizationMs < 0
                     || !positive(ShooterConstants.recoveryTimeoutMs) || !positive(ShooterConstants.spinupTimeoutMs)) {
