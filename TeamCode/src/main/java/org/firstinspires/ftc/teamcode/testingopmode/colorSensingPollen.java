@@ -12,7 +12,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 public class colorSensingPollen extends LinearOpMode {
     @Override
     public void runOpMode() {
-        NormalizedColorSensor sensor = hardwareMap.get(NormalizedColorSensor.class, "color");
+        NormalizedColorSensor sensor = hardwareMap.get(NormalizedColorSensor.class, "colorSensor");
         float gain = 2;
         float[] hsv = new float[3];
 

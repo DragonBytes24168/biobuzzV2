@@ -27,9 +27,18 @@ public class Turret {
     DcMotorEx driver;
     double targetAngle;
     PIDFController pidf = new PIDFController(kP, kI, kD,0);
+    public static boolean zeroed = false;
+
     public Turret(HardwareMap hardwareMap){
+        this(hardwareMap, true);
+    }
+
+    public Turret(HardwareMap hardwareMap, boolean resetEncoder){
         driver = hardwareMap.get(DcMotorEx.class, "driver");
-        driver.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        if (resetEncoder) {
+            driver.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+            zeroed = true;
+        }
         driver.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         driver.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         // driver.setDirection(DcMotorSimple.Direction.REVERSE);
@@ -47,12 +56,12 @@ public class Turret {
         return targetAngle;
     }
     public void aimAt(Pose pose) {
-        setTargetAngle(angleToGoal(pose));
+        setTargetAngle(TurretConstants.AIM_DIRECTION * angleToGoal(pose));
     }
 
     public double angleToGoal(Pose pose) {
-        double dx = TurretConstants.GOAL_X - pose.x();
-        double dy = TurretConstants.GOAL_Y - pose.y();
+        double dx = TurretConstants.goalX() - pose.x();
+        double dy = TurretConstants.goalY() - pose.y();
         double angle = Math.toDegrees(Math.atan2(dy, dx) - pose.heading());
         return AngleUnit.normalizeDegrees(angle);
     }
@@ -69,6 +78,10 @@ public class Turret {
             power += TurretConstants.kS * Math.signum(error);
         }
         driver.setPower(Range.clip(power, -TurretConstants.MAX_POWER, TurretConstants.MAX_POWER));
+    }
+
+    public void stop() {
+        driver.setPower(0);
     }
 
 }

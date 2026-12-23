@@ -20,6 +20,7 @@ public class ShooterVelocityController {
     private double ticks, ratio, maxMotorRPM, maxRollerRPM;
     private double targetRPM;
     private boolean on, pendingShot;
+    private boolean boostMode = false;
     private State state = State.STOPPED;
     private String fault = "";
     private double stableSince = Double.NaN, stateSince, recoverySince = Double.NaN;
@@ -48,10 +49,11 @@ public class ShooterVelocityController {
             for (double v : new double[]{ticks,ratio,maxMotorRPM,maxRollerRPM})
                 if (!positive(v)) throw new IllegalArgumentException("Set encoder counts, ratio and operating limits");
             motor.setDirection(ShooterConstants.motorDirection);
-            motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            DcMotor.RunMode mode = ShooterConstants.usePidfInMainTeleOp ? DcMotor.RunMode.RUN_USING_ENCODER : DcMotor.RunMode.RUN_WITHOUT_ENCODER;
+            motor.setMode(mode);
             motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
             secondMotor.setDirection(ShooterConstants.secondMotorDirection);
-            secondMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            secondMotor.setMode(mode);
             secondMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
             secondBaseline = secondMotor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
             baseline = motor.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
@@ -95,7 +97,7 @@ public class ShooterVelocityController {
 
     /** Rescales F for the current battery voltage so kF tuned at 12V holds as the battery drains. */
     private void compensateVoltage(double t) {
-        if (!ShooterConstants.overridePIDF || battery == null) return;
+        if (!ShooterConstants.usePidfInMainTeleOp || !ShooterConstants.overridePIDF || battery == null) return;
         if (t - lastVoltageUpdate < 500) return;            // hub writes are slow, so only every 0.5 s
         lastVoltageUpdate = t;
         double v = battery.getVoltage();
@@ -145,14 +147,32 @@ public class ShooterVelocityController {
             compensateVoltage(t);
             if (!positive(ShooterConstants.toleranceFraction) || ShooterConstants.toleranceFraction >= 1
                     || !Double.isFinite(ShooterConstants.stabilizationMs) || ShooterConstants.stabilizationMs < 0
-                    || !positive(ShooterConstants.recoveryTimeoutMs) || !positive(ShooterConstants.spinupTimeoutMs)) {
+                    || !positive(ShooterConstants.spinupTimeoutMs)) {
                 fail("Invalid readiness/timeout configuration"); return;
             }
             // SDK velocity uses ticks/second; ratios are wheel rev / motor rev.
             // Both motors drive the SAME shaft: never command different roller targets.
             double velocity = targetRPM/ratio*ticks/60.0;
-            motor.setVelocity(velocity);
-            secondMotor.setVelocity(velocity);
+            if (ShooterConstants.usePidfInMainTeleOp) {
+                double avgRPM = (getActualRollerRPM() + getSecondMotorRPM() * ratio) / 2.0;
+                double error = targetRPM - avgRPM;
+                if (!ShooterConstants.useRecoveryBoost) boostMode = false;
+                else if (error > ShooterConstants.boostEnterRPM) boostMode = true;
+                else if (error <= ShooterConstants.boostExitRPM) boostMode = false;
+                if (boostMode) {
+                    motor.setPower(ShooterConstants.boostPower);
+                    secondMotor.setPower(ShooterConstants.boostPower);
+                } else {
+                    motor.setVelocity(velocity);
+                    secondMotor.setVelocity(velocity);
+                }
+            } else {
+                double volts = battery == null ? 12.0 : battery.getVoltage();
+                if (!(volts > 8)) volts = 12.0;
+                double power = Math.min(1.0, Math.max(0.0, targetRPM / ShooterConstants.openLoopFullSpeedRPM * 12.0 / volts));
+                motor.setPower(power);
+                secondMotor.setPower(power);
+            }
             boolean within=withinTolerance();
             if (!within) stableSince=Double.NaN;
             else if (Double.isNaN(stableSince)) stableSince=t;
@@ -172,8 +192,7 @@ public class ShooterVelocityController {
                 if (!Double.isNaN(recoverySince)) { recoveryMs=t-recoverySince; recoverySince=Double.NaN; }
                 enter(State.READY,t);
             }
-            if ((state == State.SPINNING_UP && t-stateSince >= ShooterConstants.spinupTimeoutMs)
-                    || (state == State.RECOVERING && t-stateSince >= ShooterConstants.recoveryTimeoutMs)) {
+            if (ShooterConstants.usePidfInMainTeleOp && state == State.SPINNING_UP && t-stateSince >= ShooterConstants.spinupTimeoutMs) {
                 fail("Speed timeout: inspect load, encoders and possible jam"); return;
             }
             if (state == State.READY && pendingShot) {
@@ -222,6 +241,8 @@ public class ShooterVelocityController {
     public boolean isLauncherOn() { return on; }
     /** Returns the current stage: stopped, spinning up, ready, feeding, or recovering. */
     public State getState() { return state; }
+
+    public boolean isBoosting() { return boostMode; }
     /** Returns the latched fault description, or an empty string when no fault has been recorded. */
     public String getFault() { return fault; }
     /** Reads the second motor encoder speed in ticks per second, or NaN if that motor is unavailable. */

@@ -8,7 +8,7 @@ public class Feeder {
 
     private final double power;
 
-    private final CRServo continuousServo;
+    private CRServo continuousServo;
 
     /** Finds the configured feeder servo, validates its power setting, and initializes it stopped. */
     public Feeder(HardwareMap hardwareMap) {
@@ -16,23 +16,28 @@ public class Feeder {
         if (!Double.isFinite(power) || Math.abs(power) > 1) {
             throw new IllegalArgumentException("Feeder power must be between -1 and 1");
         }
-        continuousServo = hardwareMap.get(
-                CRServo.class,
-                ShooterConstants.feederName
-        );
-
-        continuousServo.setPower(0);
+        try {
+            continuousServo = hardwareMap.get(CRServo.class, ShooterConstants.feederName);
+            continuousServo.setPower(0);
+        } catch (RuntimeException e) {
+            continuousServo = null;
+        }
     }
 
     /** Runs the feeder at its configured power when true; sets its power to zero when false. */
     public void roll(boolean pressed) {
-        continuousServo.setPower(
-                pressed ? power : 0
-        );
+        if (continuousServo == null) return;
+        continuousServo.setPower(pressed ? power : 0);
+    }
+
+    public void reverse() {
+        if (continuousServo == null) return;
+        continuousServo.setPower(-power);
     }
 
     /** Sets feeder power to zero to stop feeding balls. */
     public void stop() {
+        if (continuousServo == null) return;
         continuousServo.setPower(0);
     }
 }
