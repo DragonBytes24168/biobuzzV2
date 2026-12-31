@@ -1,0 +1,12 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+include ':FtcRobotController'
+include ':TeamCode'
+
+rootProject.name = 'biobuzzV2.2'
